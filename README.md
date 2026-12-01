@@ -51,3 +51,26 @@ Die verfügbare workerd-Version unterstützt lokal das Kompatibilitätsdatum 202
 Für einen echten Windy-Test startet `node scripts/start-staging.cjs` einen separaten Worker auf `127.0.0.1:8789`. Er liest einen autorisierten Testschlüssel ausschliesslich aus der Umgebungsvariable `WINDY_STAGING_API_KEY`. Mit diesem lokalen Endpoint Winterthur bei 1, 5, 10 und 25 km sowie den Offset der zweiten 25-km-Seite prüfen. Diese Entwicklungsumgebung hat weder eine Testbindung noch direkten Netzwerkzugriff auf Windy. Der Live-Test und ein gehostetes Cloudflare-Staging-Deployment sind daher noch offen.
 
 Die Produktion bleibt beim bestätigten Rollback. Erst nach erfolgreichem Windy-Livetest im Staging und ausdrücklicher Produktionsfreigabe kann dieser Entwurf übernommen werden. Anschliessend prüft `node scripts/smoke-production.mjs` die vier Radien auf dem öffentlichen Worker. Der Web-PR bleibt bis zu erfolgreichen Produktionsprüfungen ein Entwurf.
+
+### Cloudflare-Staging mit echten Windy-Daten
+
+Im Branch `v134-windy-staging` im richtigen Cloudflare-Konto anmelden. Jeder ändernde Wrangler-Aufruf verwendet ausdrücklich `wrangler.staging.jsonc`. Diese Datei adressiert nur `liveview-v134-staging` und enthält keine Produktionsroute.
+
+```sh
+npx wrangler login
+npx wrangler whoami
+npx wrangler deploy --config wrangler.staging.jsonc
+npx wrangler secret put WINDY_API_KEY --config wrangler.staging.jsonc
+```
+
+Den bestehenden Windy-Schlüssel aus dem autorisierten Schlüsselspeicher nur in die interaktive Wrangler-Eingabe einfügen. Wrangler speichert ihn als Cloudflare-Secret am Staging-Worker. Ist der Schlüssel ausschliesslich als bestehendes Worker-Secret hinterlegt, muss der berechtigte Inhaber den Originalwert aus seinem Schlüsselspeicher bereitstellen. Das Klartext-Secret lässt sich aus Cloudflare nicht auslesen.
+
+Die von Wrangler ausgegebene Staging-URL einsetzen, falls die Subdomain abweicht.
+
+```sh
+node scripts/smoke-cloudflare-staging.mjs https://liveview-v134-staging.smart-security.workers.dev
+```
+
+Das Skript prüft Winterthur bei 1, 5, 10 und 25 km sowie aktive Kameras, Distanzfilter, CORS, Cache-Verhalten und Folgeseiten per bisherigem `offset`. Leere 1- oder 5-km-Ergebnisse können gültig sein. Vergleichswerte von `diagnostic-1` waren neun aktive Kameras bei 10 km und 54 Upstream-Kameras bei 25 km, davon 50 aktive auf der ersten Seite. Diese Bestandszahlen können sich ändern.
+
+Ein Treffer zum Roten Turm anhand des Titels ist ein Kandidat. Windy-ID und Kameraansicht anhand der [offiziellen Roundshot-Ansicht](https://winterthur.roundshot.com/) bestätigen. Eine bereits verifizierte Windy-ID kann als zweites Argument mitgegeben werden und ersetzt dann die Titelsuche. Fehlt der Rote Turm in Windy, den Roundshot-Link separat prüfen und den fehlenden Windy-Nachweis dokumentieren. Auch ein erfolgreicher Staging-Test ändert die Produktion nicht.

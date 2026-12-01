@@ -2,7 +2,7 @@ import { searchCameras } from './engine.mjs';
 import { providers, providerStatus } from './providers/index.mjs';
 
 const VERSION = 'v134';
-const RADII = [10, 25, 50, 100, 250];
+const RADII = [1, 5, 10, 25, 50, 100, 250];
 const validOffset = value => Number.isInteger(value) && value >= 0 && value <= 1000;
 
 function readOffsets(params, selected) {

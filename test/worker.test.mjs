@@ -60,7 +60,7 @@ test('registry reports all pending integrations without making upstream requests
 
 test('validates region, filter, offsets and cursor', async () => {
   const worker = createWorker();
-  for (const invalid of [{ lat: '' }, { lon: 181 }, { radius: 5 }, { offset: -1 },
+  for (const invalid of [{ lat: '' }, { lon: 181 }, { radius: 2 }, { offset: -1 },
     { providers: 'unknown' }, { cursor: '{"windy":-1}' }, { cursor: 'null' },
     { offset: 0, cursor: '{"windy":4}' }]) {
     assert.equal((await search(worker, invalid)).status, 400);
@@ -116,5 +116,37 @@ test('maps Windy HTTP and response failures to 502', async () => {
     const result = await search(createWorker(providers, async () => response));
     assert.equal(result.status, 502);
     assert.equal((await result.json()).providerResults[0].status, 'unavailable');
+  }
+});
+
+test('keeps the existing upstream radii', async () => {
+  for (const radius of [10, 25, 50, 100, 250]) {
+    const worker = createWorker(providers, async url => {
+      assert.equal(url.searchParams.get('nearby'), '47.5,8.73,' + radius);
+      return Response.json({ total: 0, webcams: [] });
+    });
+    assert.equal((await search(worker, { radius })).status, 200);
+  }
+});
+
+test('filters 1 km and 5 km searches using coordinates and paginates upstream candidates', async () => {
+  const camera = (id, latitude, longitude = 179.998) => ({ ...fixture(id), location: { latitude, longitude } });
+  const worker = createWorker(providers, async url => {
+    assert.equal(url.searchParams.get('nearby'), '0,179.998,10');
+    const webcams = url.searchParams.get('offset') === '0'
+      ? [camera(1, 0.009), camera(2, 0.05), fixture(3), camera(4, 91)]
+      : [camera(5, 0, -179.998), camera(6, 0.044)];
+    return Response.json({ total: 6, webcams });
+  });
+  for (const [radius, ids] of [[1, [5]], [5, [1, 5, 6]]]) {
+    const params = { lat: 0, lon: 179.998, radius };
+    const first = await (await search(worker, params)).json();
+    assert.equal(first.total, null);
+    assert.equal(first.diagnostics.radius, radius);
+    assert.equal(first.diagnostics.upstreamRadius, 10);
+    assert.equal(first.nextOffset, 4);
+    const last = await (await search(worker, { ...params, cursor: first.nextCursor })).json();
+    assert.equal(last.nextCursor, null);
+    assert.deepEqual([...first.webcams, ...last.webcams].map(camera => camera.id), ids);
   }
 });

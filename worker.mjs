@@ -1,4 +1,6 @@
-const origin = 'https://sebastiansalomonsvoboda.github.io';
+
+const origin = 'https://app.smart-security.workers.dev';
+
 
 export default {
   async fetch(req, env) {

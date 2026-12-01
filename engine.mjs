@@ -1,3 +1,4 @@
+import { ProviderFailure } from './providers/failure.mjs';
 import { providerStatus } from './providers/index.mjs';
 
 function canonicalUrl(value) {
@@ -44,7 +45,7 @@ export async function searchCameras(selected, region, offsets, env, request) {
   const results = await Promise.all(selected.map(async provider => {
     const offset = offsets[provider.id];
     if (offset === null) return { provider, offset, status: 'complete' };
-    const signal = AbortSignal.timeout(8000);
+    const signal = AbortSignal.timeout(15000);
     try {
       const status = providerStatus(provider, env);
       if (status !== 'configured') return { provider, offset, status };
@@ -52,11 +53,17 @@ export async function searchCameras(selected, region, offsets, env, request) {
       if (!Array.isArray(page?.webcams) || page.webcams.some(camera => camera?.id == null) ||
           !(page.nextOffset === null ||
             (Number.isInteger(page.nextOffset) && page.nextOffset > offset && page.nextOffset <= 1000))) {
-        throw new Error('invalid adapter result');
+        throw new ProviderFailure('invalid_adapter_result');
       }
       return { provider, offset, status: 'ok', page };
-    } catch {
-      return { provider, offset, status: signal.aborted ? 'timeout' : 'unavailable' };
+    } catch (failure) {
+      if (signal.aborted) return { provider, offset, status: 'timeout', code: 'upstream_timeout' };
+      const known = failure instanceof ProviderFailure;
+      return {
+        provider, offset, status: 'unavailable',
+        code: known ? failure.code : 'upstream_request_failed',
+        upstreamStatus: known ? failure.upstreamStatus : undefined
+      };
     }
   }));
   const pages = results.filter(result => result.status === 'ok');
@@ -69,8 +76,8 @@ export async function searchCameras(selected, region, offsets, env, request) {
     nextOffset: single?.nextOffset ?? null,
     nextCursor: Object.values(next).some(offset => offset !== null) ? JSON.stringify(next) : null,
     diagnostics: single?.diagnostics,
-    providerResults: results.map(({ provider, status, page }) => ({
-      id: provider.id, name: provider.name, status, total: page?.total, diagnostics: page?.diagnostics
+    providerResults: results.map(({ provider, status, page, code, upstreamStatus }) => ({
+      id: provider.id, name: provider.name, status, code, upstreamStatus, total: page?.total, diagnostics: page?.diagnostics
     })),
     webcams: deduplicate(pages)
   };

@@ -17,7 +17,7 @@ for (const [name, lat, lon] of [
       assert.equal(url.origin + url.pathname, 'https://api.windy.com/webcams/api/v3/webcams');
       assert.equal(url.searchParams.get('nearby'), `${lat},${lon},25`);
       assert.equal(options.headers['x-windy-api-key'], env.WINDY_API_KEY);
-      assert.equal(options.redirect, 'error');
+      assert.equal(options.redirect, 'manual');
       assert.deepEqual(url.searchParams.get('include').split(','), ['images', 'location', 'player', 'urls', 'categories']);
       const offset = url.searchParams.get('offset');
       if (offset === '0') return Response.json({
@@ -149,4 +149,86 @@ test('filters 1 km and 5 km searches using coordinates and paginates upstream ca
     assert.equal(last.nextCursor, null);
     assert.deepEqual([...first.webcams, ...last.webcams].map(camera => camera.id), ids);
   }
+});
+
+test('follows same-origin Windy redirects and retains each requested search radius', async () => {
+  for (const radius of [1, 5, 10, 25]) {
+    let calls = 0;
+    const worker = createWorker(providers, async (url, options) => {
+      calls++;
+      assert.equal(options.headers['x-windy-api-key'], env.WINDY_API_KEY);
+      assert.equal(options.redirect, 'manual');
+      assert.equal(url.searchParams.get('nearby'), '47.5,8.73,' + Math.max(10, radius));
+      if (calls === 1) return new Response(null, {
+        status: 307, headers: { location: url.pathname + '/' }
+      });
+      assert.ok(url.pathname.endsWith('/'));
+      return Response.json({ total: 1, webcams: [
+        { ...fixture(1), location: { latitude: 47.5, longitude: 8.73 } }
+      ] });
+    });
+    const response = await search(worker, { radius });
+    assert.equal(response.status, 200);
+    assert.equal(calls, 2);
+    assert.equal((await response.json()).webcams.length, 1);
+  }
+});
+
+test('never forwards the Windy credential across origins or to an invalid redirect', async () => {
+  for (const location of ['https://example.test/', 'http://api.windy.com/',
+    'https://user@api.windy.com/', 'https://[invalid', null]) {
+    let calls = 0;
+    const worker = createWorker(providers, async () => {
+      calls++;
+      return new Response(null, { status: 302, headers: location ? { location } : {} });
+    });
+    const response = await search(worker);
+    assert.equal(response.status, 502);
+    assert.equal(calls, 1);
+    const body = await response.json();
+    assert.equal(body.providerResults[0].code, 'invalid_redirect');
+    assert.equal(body.providerResults[0].upstreamStatus, 302);
+  }
+});
+
+test('caps redirect loops and reports failure without exposing remote content', async () => {
+  let calls = 0;
+  const worker = createWorker(providers, async url => {
+    calls++;
+    return new Response(env.WINDY_API_KEY, { status: 301, headers: { location: url.href } });
+  });
+  const response = await search(worker);
+  assert.equal(response.status, 502);
+  assert.equal(calls, 4);
+  const body = await response.text();
+  assert.match(body, /redirect_limit/);
+  assert.ok(!body.includes(env.WINDY_API_KEY));
+});
+
+test('distinguishes upstream HTTP errors, invalid JSON and transport failures safely', async () => {
+  for (const [request, code, upstreamStatus] of [
+    [async () => new Response(env.WINDY_API_KEY, { status: 401 }), 'upstream_http', 401],
+    [async () => new Response(env.WINDY_API_KEY, { status: 429 }), 'upstream_http', 429],
+    [async () => new Response(env.WINDY_API_KEY), 'invalid_response', undefined],
+    [async () => { throw new Error(env.WINDY_API_KEY); }, 'upstream_request_failed', undefined]
+  ]) {
+    const response = await search(createWorker(providers, request));
+    assert.equal(response.status, 502);
+    const body = await response.text();
+    assert.ok(!body.includes(env.WINDY_API_KEY));
+    const [windy] = JSON.parse(body).providerResults;
+    assert.equal(windy.code, code);
+    assert.equal(windy.upstreamStatus, upstreamStatus);
+  }
+});
+
+test('reports an expired upstream request and preserves its retry cursor', async t => {
+  t.mock.method(AbortSignal, 'timeout', () => AbortSignal.abort());
+  const worker = createWorker(providers, async (_url, { signal }) => signal.throwIfAborted());
+  const response = await search(worker, { offset: 4 });
+  assert.equal(response.status, 502);
+  const data = await response.json();
+  assert.equal(data.providerResults[0].status, 'timeout');
+  assert.equal(data.providerResults[0].code, 'upstream_timeout');
+  assert.equal(data.nextCursor, '{"windy":4}');
 });

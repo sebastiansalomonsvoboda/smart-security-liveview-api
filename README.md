@@ -23,3 +23,11 @@ Feratel, SkylineWebcams, EarthCam, Roundshot und PANOMAX besitzen Registereintr�
 - `node scripts/smoke-windy.mjs` prüft dieselben Städte gegen Windy, wenn ein autorisierter `WINDY_API_KEY` über die Umgebung injiziert wird. In der Entwicklungsumgebung fehlte der Schlüssel und der Netzwerkproxy blockierte Windy-Direktzugriffe. Die reale Trefferzahl, Bildabrufe und Player-Aufrufe müssen in einer autorisierten Testumgebung geprüft werden.
 - Für den Worker den Schlüssel als Cloudflare Secret `WINDY_API_KEY` setzen. `LIVEVIEW_WEB_ORIGIN` kann den erlaubten Browser-Origin für eine separate Testumgebung setzen. Der Standard ist `https://app.smart-security.workers.dev`.
 - Vor einer Freigabe beide Entwicklungsstände gemeinsam prüfen und die Cloudflare-Produktionsbranche kontrollieren. PR #1 bleibt ein Entwurf.
+
+## V134.1 · Windy-Störung
+
+Die vor V134 produktive Version folgte HTTP-Weiterleitungen mit dem Standardverhalten von Fetch. V134 wechselte auf `redirect: 'error'` und verschluckte den Windy-HTTP-Status. Die Korrektur folgt begrenzt Weiterleitungen auf demselben HTTPS-Ursprung und behält die Suchparameter bei. Der API-Schlüssel wird nur an den festen Windy-Ursprung gesendet. Der Worker veröffentlicht bei Fehlern einen festen `code` und, soweit vorhanden, `upstreamStatus`. Schlüssel, Antwortkörper, Weiterleitungsziele und Exception-Texte werden dabei ausgelassen.
+
+Windy erhält für 1, 5 und 10 km dieselbe Radiusangabe von 10 km. 25 km wird direkt abgefragt. Der geografische Filter für 1 und 5 km läuft nach einer erfolgreichen Windy-Antwort. Ein Ausfall bei 10 km weist auf einen Fehler vor dem lokalen Filter hin. Ob eine Weiterleitung, eine Windy-HTTP-Antwort oder ein Transportfehler den Produktionsausfall verursacht, muss anhand der Produktionsdiagnose bestätigt werden.
+
+`node scripts/smoke-production.mjs` prüft den öffentlichen Worker in Winterthur für 1, 5, 10 und 25 km ohne lokalen Schlüssel. Der Netzwerkproxy dieser Umgebung blockierte die Produktionsanfragen. Der Web-PR bleibt bis zu erfolgreichen Produktionsprüfungen ein Entwurf.

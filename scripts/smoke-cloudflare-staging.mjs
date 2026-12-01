@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 
-const origin = new URL(process.argv[2] || 'https://liveview-v134-staging.smart-security.workers.dev');
+const origin = new URL(process.argv[2] || 'https://v134-windy-staging-liveview.smart-security.workers.dev');
 assert.ok(origin.protocol === 'https:' && !origin.username && !origin.password &&
-  /^liveview-v134-staging\.[a-z0-9-]+\.workers\.dev$/.test(origin.host),
-'Use the HTTPS workers.dev URL of liveview-v134-staging.');
+  /^(?:v134-windy-staging-liveview|liveview-v134-staging)\.[a-z0-9-]+\.workers\.dev$/.test(origin.host),
+'Use the HTTPS workers.dev URL of the V134 branch preview or the separate staging Worker.');
 
 const lat = 47.5;
 const lon = 8.73;

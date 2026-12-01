@@ -74,3 +74,14 @@ node scripts/smoke-cloudflare-staging.mjs https://liveview-v134-staging.smart-se
 Das Skript prüft Winterthur bei 1, 5, 10 und 25 km sowie aktive Kameras, Distanzfilter, CORS, Cache-Verhalten und Folgeseiten per bisherigem `offset`. Leere 1- oder 5-km-Ergebnisse können gültig sein. Vergleichswerte von `diagnostic-1` waren neun aktive Kameras bei 10 km und 54 Upstream-Kameras bei 25 km, davon 50 aktive auf der ersten Seite. Diese Bestandszahlen können sich ändern.
 
 Ein Treffer zum Roten Turm anhand des Titels ist ein Kandidat. Windy-ID und Kameraansicht anhand der [offiziellen Roundshot-Ansicht](https://winterthur.roundshot.com/) bestätigen. Eine bereits verifizierte Windy-ID kann als zweites Argument mitgegeben werden und ersetzt dann die Titelsuche. Fehlt der Rote Turm in Windy, den Roundshot-Link separat prüfen und den fehlenden Windy-Nachweis dokumentieren. Auch ein erfolgreicher Staging-Test ändert die Produktion nicht.
+
+
+#### GitHub-Preview mit Previews Base
+
+Für die Cloudflare-GitHub-Integration muss Workers Builds Vorschau-Builds für Nicht-Produktionsbranches ausführen. Als Preview-Befehl `npx wrangler preview` verwenden. Der Preview-Build verwendet den Worker `liveview` und übernimmt `WINDY_API_KEY` aus Previews Base. Die separate Konfiguration `wrangler.staging.jsonc` dient ausschliesslich dem alternativen, eigenständigen Staging-Worker.
+
+Mit der ladbaren workers.dev-Branch-URL aus Cloudflare ausführen:
+
+```sh
+node scripts/smoke-cloudflare-staging.mjs https://v134-windy-staging-liveview.smart-security.workers.dev
+```
